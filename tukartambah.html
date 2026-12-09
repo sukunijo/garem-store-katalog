@@ -120,6 +120,9 @@
   .ttbar input[type=text]{width:100%;box-sizing:border-box;padding:12px 13px;border:1px solid var(--line);border-radius:11px;font-size:17px;background:#fbfbfc}
   .ttbar input[type=text]:focus{outline:2px solid var(--green);border-color:transparent;background:#fff}
   .tthint{margin-top:8px;font-size:13.5px;color:#555}
+  .tttabs{display:flex;gap:8px;margin:10px 0 2px;flex-wrap:wrap}
+  .tttab{flex:1;padding:10px 8px;border:1.5px solid var(--green);background:#fff;color:var(--green);border-radius:10px;font-weight:700;font-size:14.5px;cursor:pointer}
+  .tttab.on{background:var(--green);color:#fff}
   .tt{font-weight:700;padding:8px 10px;border-radius:9px;margin:7px 0 2px;font-size:15.5px;text-align:center}
   .tt.nambah{background:#fff1d6;color:#8a5a00}
   .tt.jujul{background:#e2f6e8;color:#14662e}
@@ -156,6 +159,11 @@
   <div class="ttbar">
     <label for="tt">🔁 Nilai HP lamamu (Rp)</label>
     <input type="text" inputmode="numeric" id="tt" placeholder="Contoh: 1500000">
+    <div class="tttabs">
+      <button type="button" class="tttab on" data-m="gabungan">1. Taksir HP</button>
+      <button type="button" class="tttab" data-m="jujul">2. Jujul</button>
+      <button type="button" class="tttab" data-m="nambah">3. Nambah</button>
+    </div>
     <div class="tthint" id="tthint">Isi nilai taksiran HP lama — tiap kartu produk langsung menampilkan <b>Nambah</b> (pembeli kurang bayar) atau <b>Jujul</b> (pembeli dapat kembalian).</div>
   </div>
   <div class="info">
@@ -193,6 +201,7 @@ const IKON_WA = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" str
 let DATA = [];
 let brandAktif = "Semua";
 let nilaiTT = 0;
+let modeTT = "gabungan";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -247,7 +256,10 @@ function render(){
     (brandAktif === "Semua" || brandOf(x.model) === brandAktif) &&
     (!q || (x.model + " " + x.varian + " " + x.warna).toLowerCase().includes(q))
   );
-  if (sort === "murah") list.sort((a,b) => a.harga - b.harga);
+  if (nilaiTT > 0 && modeTT === "jujul") list = list.filter((x) => x.harga < nilaiTT);
+  if (nilaiTT > 0 && modeTT === "nambah") list = list.filter((x) => x.harga > nilaiTT);
+  if (nilaiTT > 0 && modeTT !== "gabungan") list.sort((a,b) => a.harga - b.harga);
+  else if (sort === "murah") list.sort((a,b) => a.harga - b.harga);
   if (sort === "mahal") list.sort((a,b) => b.harga - a.harga);
   if (sort === "nama") list.sort((a,b) => a.model.localeCompare(b.model));
 
@@ -255,7 +267,7 @@ function render(){
   $("ringkasan").textContent = "Menampilkan " + list.length + " tipe · " + totalUnit + " unit ready";
 
   if (!list.length){
-    $("grid").innerHTML = '<div class="state">Tidak ada stok yang cocok dengan pencarian. Coba kata kunci lain, atau tanya langsung via WhatsApp ya.</div>';
+    $("grid").innerHTML = '<div class="state">' + (nilaiTT > 0 && modeTT === "jujul" ? "Tidak ada unit ready yang harganya di bawah nilai taksir itu — tidak ada yang menghasilkan jujul." : nilaiTT > 0 && modeTT === "nambah" ? "Tidak ada unit ready yang harganya di atas nilai taksir itu — tidak ada yang perlu nambah." : "Tidak ada stok yang cocok dengan pencarian. Coba kata kunci lain, atau tanya langsung via WhatsApp ya.") + '</div>' ;
     return;
   }
   $("grid").innerHTML = list.map((x, i) => {
@@ -267,9 +279,9 @@ function render(){
     let ttline = "";
     if (nilaiTT > 0){
       const s = x.harga - nilaiTT;
-      if (s > 0) ttline = '<div class="tt nambah">🔁 Nambah ' + rp(s) + '</div>';
-      else if (s < 0) ttline = '<div class="tt jujul">🔁 Jujul ' + rp(-s) + '</div>';
-      else ttline = '<div class="tt pas">🔁 Pas — tanpa nambah</div>';
+      if (s > 0 && modeTT !== "jujul") ttline = '<div class="tt nambah">🔁 Nambah ' + rp(s) + '</div>';
+      else if (s < 0 && modeTT !== "nambah") ttline = '<div class="tt jujul">🔁 Jujul ' + rp(-s) + '</div>';
+      else if (s === 0 && modeTT === "gabungan") ttline = '<div class="tt pas">🔁 Pas — tanpa nambah</div>';
     }
     return '<div class="card"><div class="foto" data-detail="' + i + '" title="Klik untuk detail & spek">' + foto + '<span class="stokflag">Ready · ' + x.stok + '</span></div><div class="body">' +
       '<div class="model" data-detail="' + i + '">' + esc(x.model) + '</div>' +
@@ -321,6 +333,11 @@ $("tt").addEventListener("input", () => {
   $("tthint").innerHTML = nilaiTT > 0
     ? "Nilai HP lamamu: <b>" + rp(nilaiTT) + "</b> — angka Nambah / Jujul sudah tampil di tiap produk."
     : "Isi nilai taksiran HP lama — tiap kartu produk langsung menampilkan <b>Nambah</b> (pembeli kurang bayar) atau <b>Jujul</b> (pembeli dapat kembalian).";
+  render();
+});
+document.querySelectorAll(".tttab").forEach((b) => b.onclick = () => {
+  modeTT = b.dataset.m;
+  document.querySelectorAll(".tttab").forEach((x) => x.classList.toggle("on", x === b));
   render();
 });
 $("sort").addEventListener("change", render);
